@@ -21,6 +21,7 @@ const { listen, connect } = await import('../common/quic.mjs');
 
   const serverEndpoint = await listen(mustNotCall(), {
     endpoint: {
+      address: '127.0.0.1:0',
       blockList,
       blockListPolicy: 'deny',
     },
@@ -58,6 +59,7 @@ const { listen, connect } = await import('../common/quic.mjs');
     serverSession.close();
   }), {
     endpoint: {
+      address: '127.0.0.1:0',
       blockList: allowList,
       blockListPolicy: 'allow',
     },

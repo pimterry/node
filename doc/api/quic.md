@@ -499,6 +499,10 @@ added: v23.8.0
 
 Initiate a new client-side session.
 
+Connecting to an unspecified address (`0.0.0.0` or `::`) connects to the local
+host, so the address of a listening endpoint can be passed directly even when
+it is listening on every address.
+
 ```mjs
 import { connect } from 'node:quic';
 import { Buffer } from 'node:buffer';
@@ -1077,7 +1081,8 @@ added:
 -->
 
 * Type: {Promise} for an {Object}
-  * `local` {net.SocketAddress} The local socket address.
+  * `local` {net.SocketAddress} The address the endpoint is bound to,
+    which may be a wildcard address (`0.0.0.0` or `::`).
   * `remote` {net.SocketAddress} The remote socket address.
   * `servername` {string} The SNI server name negotiated during the handshake.
   * `protocol` {string} The ALPN protocol negotiated during the handshake.
@@ -2935,7 +2940,16 @@ added: v23.8.0
 
 * Type: {net.SocketAddress | string} The local UDP address and port the endpoint should bind to.
 
-If not specified the endpoint will bind to IPv4 `localhost` on a random port.
+If not specified, the endpoint binds to the wildcard address with a random
+port when it is first used, so that it is not tied to one address of the host.
+[`quic.listen()`][] binds to both IPv6 and IPv4, or just IPv4 if IPv6 is
+unavailable, while [`quic.connect()`][] binds just for the family of the
+given target address.
+
+An endpoint can only connect to addresses of the family it is bound to, and
+[`quic.connect()`][] rejects with `ERR_INVALID_ARG_VALUE` when given an endpoint
+of the other family. A dual-stack IPv6 endpoint reaches IPv4 peers only through
+IPv4-mapped IPv6 addresses (`::ffff:a.b.c.d`).
 
 #### `endpointOptions.blockList`
 
@@ -3832,7 +3846,8 @@ When `true` (the default), `connect()` will attempt to reuse an existing
 endpoint rather than creating a new one for each session. This provides
 connection pooling behavior — multiple sessions can share a single UDP
 socket. The reuse logic will not return an endpoint that is listening on
-the same address as the connect target (to prevent CID routing conflicts).
+the same address as the connect target (to prevent CID routing conflicts),
+nor an endpoint bound to a different address family than the connect target.
 
 Set to `false` to force creation of a new endpoint for the session. This
 is useful when endpoint isolation is required (e.g., testing stateless
@@ -4182,7 +4197,8 @@ added: v23.8.0
 
 * `this` {quic.QuicConnection}
 * `info` {Object} The same object that `connection.opened` resolves with.
-  * `local` {net.SocketAddress} The local socket address.
+  * `local` {net.SocketAddress} The address the endpoint is bound to,
+    which may be a wildcard address (`0.0.0.0` or `::`).
   * `remote` {net.SocketAddress} The remote socket address.
   * `servername` {string} The SNI server name negotiated during the handshake.
   * `protocol` {string} The ALPN protocol negotiated during the handshake.

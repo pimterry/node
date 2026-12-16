@@ -49,7 +49,9 @@ function buildLongHeaderPacket(dcidLen, scidLen) {
 
 // No handshake ever completes: the test only sends raw datagrams, so the
 // session callback must never fire.
-const serverEndpoint = await listen(mustNotCall());
+const serverEndpoint = await listen(mustNotCall(), {
+  endpoint: { address: '127.0.0.1:0' },
+});
 const { address, port } = serverEndpoint.address;
 
 const socket = createSocket('udp4');

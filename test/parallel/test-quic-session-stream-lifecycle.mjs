@@ -1,6 +1,6 @@
 // Flags: --experimental-quic --no-warnings
 
-import { hasQuic, skip, mustCall } from '../common/index.mjs';
+import { hasQuic, hasIPv6, skip, mustCall } from '../common/index.mjs';
 import assert from 'node:assert';
 import * as fixtures from '../common/fixtures.mjs';
 
@@ -39,8 +39,10 @@ assert.strictEqual(serverEndpoint.destroyed, false);
 assert.strictEqual(serverEndpoint.listening, true);
 
 assert.ok(serverEndpoint.address !== undefined);
-assert.strictEqual(serverEndpoint.address.family, 'ipv4');
-assert.strictEqual(serverEndpoint.address.address, '127.0.0.1');
+// A host without IPv6 support listens on the IPv4 wildcard address instead.
+if (hasIPv6) assert.strictEqual(serverEndpoint.address.family, 'ipv6');
+assert.strictEqual(serverEndpoint.address.address,
+                   serverEndpoint.address.family === 'ipv6' ? '::' : '0.0.0.0');
 assert.ok(typeof serverEndpoint.address.port === 'number');
 assert.ok(serverEndpoint.address.port > 0);
 

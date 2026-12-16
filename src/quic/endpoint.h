@@ -57,6 +57,9 @@ class Endpoint final : public AsyncWrap, public Packet::Listener {
     // The local socket address to which the UDP port will be bound. The port
     // may be 0 to have Node.js select an available port. IPv6 or IPv4 addresses
     // may be used. When using IPv6, dual mode will be supported by default.
+    // When unset, the address is chosen when the endpoint is first used: the
+    // dual-stack IPv6 wildcard address when listening, or the wildcard address
+    // of the remote's family when connecting.
     std::shared_ptr<SocketAddress> local_address;
 
     // Retry tokens issued by the Endpoint are time-limited. By default, retry
@@ -312,7 +315,8 @@ class Endpoint final : public AsyncWrap, public Packet::Listener {
     explicit UDP(Endpoint* endpoint);
     ~UDP() override;
 
-    int Bind(const Endpoint::Options& config);
+    int Bind(const Endpoint::Options& config,
+             const SocketAddress& local_address);
     int Start();
     void Stop();
     void Close();
@@ -364,7 +368,10 @@ class Endpoint final : public AsyncWrap, public Packet::Listener {
   bool is_closing() const;
   bool is_listening() const;
 
-  bool Start();
+  // Binds to bind_address unless the endpoint is already bound. The fallback
+  // is used when the host does not support the family of bind_address.
+  bool Start(const SocketAddress& bind_address,
+             std::optional<SocketAddress> fallback_address = std::nullopt);
 
   // Destroy the endpoint if...
   // * There are no sessions,

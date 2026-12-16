@@ -18,13 +18,16 @@ const allStatusDone = Promise.withResolvers();
 const serverGot = Promise.withResolvers();
 let statusCount = 0;
 
-const preferredEndpoint = await listen(mustNotCall());
+const preferredEndpoint = await listen(mustNotCall(), {
+  endpoint: { address: '127.0.0.1:0' },
+});
 
 const serverEndpoint = await listen(mustCall(async (serverSession) => {
   await allStatusDone.promise;
   await serverGot.promise;
   await serverSession.close();
 }), {
+  endpoint: { address: '127.0.0.1:0' },
   transportParams: {
     preferredAddressIpv4: preferredEndpoint.address,
   },

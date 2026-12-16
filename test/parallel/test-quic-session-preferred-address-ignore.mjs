@@ -25,6 +25,7 @@ const handleSession = mustCall(async (serverSession) => {
 });
 
 const sessionOptions = {
+  endpoint: { address: '127.0.0.1:0' },
   ondatagram: mustCall((data) => {
     serverGot.resolve();
   }, 4),

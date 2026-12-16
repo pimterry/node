@@ -18,7 +18,9 @@ const testError = new Error('onpathvalidation throw');
 
 // The preferred endpoint never receives a new session — it only
 // routes PATH_CHALLENGE packets via SessionManager.
-const preferredEndpoint = await listen(mustNotCall(), {});
+const preferredEndpoint = await listen(mustNotCall(), {
+  endpoint: { address: '127.0.0.1:0' },
+});
 
 const serverEndpoint = await listen(mustCall(async (serverSession) => {
   // The server session closes with a transport error when the
@@ -27,6 +29,7 @@ const serverEndpoint = await listen(mustCall(async (serverSession) => {
     code: 'ERR_QUIC_TRANSPORT_ERROR',
   });
 }), {
+  endpoint: { address: '127.0.0.1:0' },
   transportParams: {
     preferredAddressIpv4: preferredEndpoint.address,
   },

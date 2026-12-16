@@ -29,6 +29,7 @@ dc.subscribe('quic.session.path.validation', mustCall((msg) => {
 }));
 
 const preferredEndpoint = await listen(mustNotCall(), {
+  endpoint: { address: '127.0.0.1:0' },
   onpathvalidation() {},
   onerror() {},
 });
@@ -36,6 +37,7 @@ const preferredEndpoint = await listen(mustNotCall(), {
 const serverEndpoint = await listen(mustCall(async (serverSession) => {
   await serverSession.closed;
 }), {
+  endpoint: { address: '127.0.0.1:0' },
   transportParams: {
     preferredAddressIpv4: preferredEndpoint.address,
   },

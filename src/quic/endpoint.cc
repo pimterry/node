@@ -118,6 +118,12 @@ bool TokenBucket::consume(uint64_t now) {
 // ============================================================================
 // Endpoint::Options
 namespace {
+SocketAddress AnyPortAddress(const char* host) {
+  SocketAddress address;
+  CHECK(SocketAddress::New(host, 0, &address));
+  return address;
+}
+
 #ifdef DEBUG
 bool is_diagnostic_packet_loss(double probability) {
   if (probability == 0.0) [[unlikely]] {
@@ -271,12 +277,6 @@ Maybe<Endpoint::Options> Endpoint::Options::From(Environment* env,
     }
     auto addr = FromJSObject<SocketAddressBase>(address.As<Object>());
     options.local_address = addr->address();
-  } else {
-    options.local_address = std::make_shared<SocketAddress>();
-    if (!SocketAddress::New("127.0.0.1", 0, options.local_address.get())) {
-      THROW_ERR_INVALID_ADDRESS(env);
-      return Nothing<Options>();
-    }
   }
 
   // Parse block list option. Expects the C++ SocketAddressBlockListWrap handle
@@ -333,7 +333,8 @@ std::string Endpoint::Options::ToString() const {
   };
 
   std::string res = "{ ";
-  res += prefix + "local address: " + local_address->ToString();
+  res += prefix + "local address: " +
+         (local_address ? local_address->ToString() : "<unspecified>");
   res += prefix +
          "retry token expiration: " + std::to_string(retry_token_expiration) +
          " seconds";
@@ -503,15 +504,16 @@ Endpoint::UDP::~UDP() {
   Close();
 }
 
-int Endpoint::UDP::Bind(const Options& options) {
+int Endpoint::UDP::Bind(const Options& options,
+                        const SocketAddress& local_address) {
   if (flags_.is_bound) return UV_EALREADY;
   if (is_closed_or_closing()) return UV_EBADF;
 
   int flags = 0;
-  if (options.local_address->family() == AF_INET6 && options.ipv6_only)
+  if (local_address.family() == AF_INET6 && options.ipv6_only)
     flags |= UV_UDP_IPV6ONLY;
   if (options.reuse_port) flags |= UV_UDP_REUSEPORT;
-  int err = uv_udp_bind(&impl_->handle_, options.local_address->data(), flags);
+  int err = uv_udp_bind(&impl_->handle_, local_address.data(), flags);
   int size;
 
   if (!err) {
@@ -1155,7 +1157,8 @@ void Endpoint::SendImmediateConnectionClose(const PathDescriptor& options,
   }
 }
 
-bool Endpoint::Start() {
+bool Endpoint::Start(const SocketAddress& bind_address,
+                     std::optional<SocketAddress> fallback_address) {
   if (is_closed() || is_closing()) return false;
 
   // state_->receiving indicates that we're accepting inbound packets. It
@@ -1165,7 +1168,10 @@ bool Endpoint::Start() {
 
   int err = 0;
   if (state_->bound == 0) {
-    err = udp_.Bind(options_);
+    err = udp_.Bind(options_, bind_address);
+    if (err == UV_EAFNOSUPPORT && fallback_address) {
+      err = udp_.Bind(options_, *fallback_address);
+    }
     if (err != 0) {
       // If we failed to bind, destroy the endpoint. There's nothing we can do.
       Destroy(CloseContext::BIND_FAILURE, err);
@@ -1225,7 +1231,12 @@ void Endpoint::Listen(const Session::Options& options) {
       options,
       std::move(context),
   };
-  if (Start()) {
+  // An endpoint with no configured address listens on every address of both
+  // families, or of IPv4 alone where IPv6 is unavailable.
+  bool started = options_.local_address
+                     ? Start(*options_.local_address)
+                     : Start(AnyPortAddress("::"), AnyPortAddress("0.0.0.0"));
+  if (started) {
     Debug(this, "Listening with options %s", server_state_->options);
     idle_timer_.Stop();
     state_->listening = 1;
@@ -1236,8 +1247,16 @@ BaseObjectPtr<Session> Endpoint::Connect(
     const SocketAddress& remote_address,
     const Session::Options& options,
     std::optional<SessionTicket> session_ticket) {
-  // If starting fails, the endpoint will be destroyed.
-  if (!Start()) return {};
+  // An endpoint with no configured address binds the wildcard address of the
+  // remote's family, so that the OS picks a source address that can route to
+  // it. If starting fails, the endpoint will be destroyed.
+  if (!Start(options_.local_address
+                 ? *options_.local_address
+                 : AnyPortAddress(remote_address.family() == AF_INET6
+                                      ? "::"
+                                      : "0.0.0.0"))) {
+    return {};
+  }
 
   Session::Config config(env(), options, local_address(), remote_address);
 

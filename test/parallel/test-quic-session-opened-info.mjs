@@ -45,13 +45,13 @@ const serverEndpoint = await listen(mustCall(async (serverSession) => {
 
   serverSession.close();
   serverDone.resolve();
-}));
+}), { endpoint: { address: '127.0.0.1:0' } });
 
 const clientSession = await connect(serverEndpoint.address);
 const clientInfo = await clientSession.opened;
 
 // Client sees its own local address and the server's remote.
-assert.strictEqual(clientInfo.local.address, '127.0.0.1');
+assert.strictEqual(clientInfo.local.address, '0.0.0.0');
 assert.strictEqual(clientInfo.remote.address, '127.0.0.1');
 assert.notStrictEqual(clientInfo.local.port, clientInfo.remote.port);
 
